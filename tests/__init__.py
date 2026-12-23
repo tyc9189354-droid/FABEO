@@ -1,5 +1,6 @@
 """
-FABEO Tests Package
+FABEO 單元測試套件初始化模組 (Tests Package)
+自動將專案根目錄加入 sys.path 並註冊 FABEO 套件命名空間。
 """
 import sys
 import os

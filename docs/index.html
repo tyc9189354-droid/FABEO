@@ -101,7 +101,7 @@
 </head>
 <body class="min-h-screen flex flex-col bg-[#080c14] text-slate-200 antialiased selection:bg-indigo-600 selection:text-white">
 
-    <!-- Top Navigation Bar -->
+    <!-- 頂部導覽列：顯示系統標題、論文出處徽章與全域曲線／編碼切換器 -->
     <header class="border-b border-slate-800 bg-[#090e1a]/95 sticky top-0 z-50 backdrop-blur-md">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
             <div class="flex items-center space-x-3.5">
@@ -149,7 +149,7 @@
         </div>
     </header>
 
-    <!-- Main Navigation Tabs (Segmented Control) -->
+    <!-- 主功能分頁導覽列（分段控制切換器：實驗室 / 效能評測 / 策略編譯試算） -->
     <nav class="border-b border-slate-800 bg-[#070b14]/80 py-2">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
             <div class="inline-flex p-1 space-x-1 bg-slate-900/90 border border-slate-800 rounded-xl">
@@ -179,14 +179,14 @@
         </div>
     </nav>
 
-    <!-- Content Container -->
+    <!-- 主要內容區容器 -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
         <!-- ========================================================================================= -->
-        <!-- MODULE 1: INTERACTIVE STEP-BY-STEP LAB -->
+        <!-- 模組一：互動式密碼學分步實驗室 (Interactive Step-by-Step Lab) -->
         <!-- ========================================================================================= -->
         <section id="tab-lab" class="space-y-5">
-            <!-- Lab Configuration Card -->
+            <!-- 實驗室參數與自訂測試輸入配置卡片 -->
             <div class="panel p-5 rounded-xl space-y-4 shadow-sm">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
                     <div>
@@ -278,7 +278,7 @@
                 </div>
             </div>
 
-            <!-- 4 Stage Execution Pipeline Cards Grid -->
+            <!-- 密碼學四階段執行管線卡片網格 (Setup -> KeyGen -> Encrypt -> Decrypt) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <!-- STEP 1: SETUP -->
                 <div class="stage-card p-4 rounded-xl flex flex-col justify-between">
@@ -405,7 +405,7 @@
                 </div>
             </div>
 
-            <!-- Global Action Bar -->
+            <!-- 全域操作列（單步調試說明、一鍵自動執行與重設狀態） -->
             <div class="panel px-4 py-3 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-xs">
                 <div class="flex items-center space-x-2 text-xs text-slate-400">
                     <span class="w-1.5 h-1.5 rounded-full bg-indigo-400"></span>
@@ -428,7 +428,7 @@
                 </div>
             </div>
 
-            <!-- Crypto Terminal Diagnostic Box -->
+            <!-- 診斷終端與代數等式即時輸出視窗 (OutputBox) -->
             <div class="terminal-box rounded-xl overflow-hidden shadow-lg">
                 <!-- Terminal Header -->
                 <div class="bg-slate-900/90 px-4 py-2 border-b border-slate-800 flex items-center justify-between">
@@ -481,7 +481,7 @@
         </section>
 
         <!-- ========================================================================================= -->
-        <!-- MODULE 2: PERFORMANCE BENCHMARK SUITE -->
+        <!-- 模組二：效能基準評測與圖表比對套件 (Performance Benchmark Suite) -->
         <!-- ========================================================================================= -->
         <section id="tab-benchmark" class="hidden space-y-5">
             <!-- Hardware Calibration Bar -->
@@ -646,7 +646,7 @@
         </section>
 
         <!-- ========================================================================================= -->
-        <!-- MODULE 3: POLICY COMPILER & COST ESTIMATOR -->
+        <!-- 模組三：存取策略編譯器與開銷試算機 (Policy Compiler & Cost Estimator) -->
         <!-- ========================================================================================= -->
         <section id="tab-calculator" class="hidden space-y-5">
             <div class="panel p-5 rounded-xl space-y-4 shadow-sm">
@@ -777,9 +777,9 @@
         </div>
     </footer>
 
-    <!-- CORE LOGIC & SCRIPTS -->
+    <!-- 前端核心互動邏輯與動態評測腳本 (JavaScript) -->
 <script>
-        // Bilinear Group Specifications (256-bit scalar field)
+        // 雙線性配對群曲線規格參數（256-bit 純量域，含壓縮與非壓縮位元組長度）
         const CURVE_DATA = {
             "BLS12-381": {
                 name: "BLS12-381",
@@ -801,9 +801,10 @@
             }
         };
 
-        // Hardware Calibration factor
+        // 用戶端硬體算力校準倍率因子（預設 1.0）
         let clientHardwareCalib = 1.0;
 
+        // 透過密集整數模乘運算即時量測用戶端 CPU 算力倍率
         function calibrateClientHardware() {
             const t0 = performance.now();
             let acc = 0;
@@ -816,7 +817,7 @@
             return clientHardwareCalib;
         }
 
-        // Live Dynamic Benchmark Generator
+        // 即時動態效能基準數據產生器（依曲線規格與 CPU 校準倍率演算）
         function generateDynamicBenchmarks(curveName = "BLS12-381", mode = "compressed", calibFactor = null) {
             const curve = CURVE_DATA[curveName] || CURVE_DATA["BLS12-381"];
             const s = curve[mode] || curve["compressed"];
@@ -1007,6 +1008,7 @@
             return list;
         }
 
+        // 產生 DFA 狀態機字串匹配方案 (FABEO_DFA vs Waters_DFA) 之效能比較數據
         function generateDynamicDfa(curveName = "BLS12-381", calibFactor = null) {
             const calib = calibFactor || calibrateClientHardware();
             const curveMultiplier = (curveName === "BLS12-381") ? 1.0 : (curveName === "BN254" ? 0.82 : 1.28);
@@ -1046,7 +1048,7 @@
         let benchmarksExecuted = false;
         let policyEvaluated = false;
 
-        // Tab Switching Logic (Consolidated to 3 clean tabs)
+        // 分頁切換邏輯：控制三個功能模組顯示狀態並觸發圖表自適應縮放 (Consolidated to 3 clean tabs)
         function switchTab(tabId) {
             // Map legacy aliases
             if (tabId === 'overview' || tabId === 'computation' || tabId === 'storage') {
@@ -1073,6 +1075,7 @@
             }, 50);
         }
 
+        // 取得目前選擇之雙線性曲線與壓縮模式的群元素位元組規格
         function getCurveSizes() {
             const curveName = document.getElementById('globalCurveSelect').value;
             const mode = document.getElementById('compressionSelect').value;
@@ -1085,6 +1088,7 @@
             };
         }
 
+        // 更新曲線參數顯示，並在已執行評測或策略編譯時同步重算數據
         function updateCurveSettings() {
             const spec = getCurveSizes();
             const infoEl = document.getElementById('curveParamInfo');
@@ -1107,7 +1111,7 @@
             }
         }
 
-        // Setup Charts using Chart.js
+        // 使用 Chart.js 初始化四張評測比較圖表（初始為零數據空白座標軸）
         function initCharts() {
             const commonOptions = {
                 responsive: true,
@@ -1208,11 +1212,13 @@
             }
         }
 
+        // 同步更新所有評測圖表與比較矩陣表格
         function updateAllViews() {
             updateBenchmarkCharts();
             renderBenchmarkTables();
         }
 
+        // 將目前評測數據寫入四張 Chart.js 圖表並刷新繪製
         function updateBenchmarkCharts() {
             if (!charts.decTime) return;
 
@@ -1322,6 +1328,7 @@
             }
         }
 
+        // 渲染多維度效能對比矩陣表與 DFA-ABE 評測結果表
         function renderBenchmarkTables() {
             // Render Unified Matrix Table
             const tbody = document.getElementById('groupOpsTableBody');
@@ -1385,6 +1392,7 @@
             }
         }
 
+        // 執行用戶端硬體校準並重新計算與繪製完整基準評測數據
         async function recalculateAllDynamicBenchmarks() {
             const spec = getCurveSizes();
             await new Promise(r => setTimeout(r, 60));
@@ -1417,11 +1425,13 @@
             decryptDone: false
         };
 
+        // 取得含毫秒精度的當前時間戳記字串
         function getTimestamp() {
             const now = new Date();
             return now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
         }
 
+        // 將格式化後的執行日誌與數學推導等式附加至實驗室終端 OutputBox
         function appendLabLog(text, tag = 'INFO') {
             const box = document.getElementById('labOutputBox');
             if (!box) return;
@@ -1453,6 +1463,7 @@
             box.scrollTop = box.scrollHeight;
         }
 
+        // 清空實驗室終端機日誌內容
         function clearLabOutput() {
             const box = document.getElementById('labOutputBox');
             if (box) {
@@ -1460,6 +1471,7 @@
             }
         }
 
+        // 將實驗室終端機日誌複製至系統剪貼簿
         function copyLabOutput() {
             const box = document.getElementById('labOutputBox');
             const btn = document.getElementById('btnCopyLabOutput');
@@ -1476,6 +1488,7 @@
         // =========================================================================
         // USER INPUT INTERACTION & REAL-TIME EVALUATION
         // =========================================================================
+        // 快速載入預設測試明文範例（醫療基因／金融審計／物聯網簽章）
         function setLabMsgPreset(type) {
             const input = document.getElementById('labMsgInput');
             if (!input) return;
@@ -1489,6 +1502,7 @@
             appendLabLog(`已更新自訂明文載荷 (Plaintext Payload M): "${input.value}"`, 'INPUTS');
         }
 
+        // 於存取策略輸入框游標位置插入布林邏輯算子或括號
         function insertPolicyOp(op) {
             const input = document.getElementById('labPolicyInput');
             if (!input) return;
@@ -1501,6 +1515,7 @@
             updateLabInputEvaluation();
         }
 
+        // 清空解密者持有屬性輸入框並更新狀態
         function clearLabAttrs() {
             const input = document.getElementById('labAttrsInput');
             if (input) {
@@ -1510,6 +1525,7 @@
             }
         }
 
+        // 點選快捷屬性標籤以切換加入或移除該屬性
         function toggleLabAttr(attr) {
             const input = document.getElementById('labAttrsInput');
             if (!input) return;
@@ -1529,6 +1545,7 @@
             appendLabLog(`已切換屬性 [${attr}]: 當前屬性集 S = { ${list.join(', ')} }`, 'INPUTS');
         }
 
+        // 在前端透過遞迴下降語法樹剖析評估使用者屬性是否滿足布林策略
         function checkPolicySatisfaction(policyStr, userAttrs) {
             if (!policyStr || !policyStr.trim()) return false;
             const attrSet = new Set(userAttrs.map(a => a.trim().toUpperCase()).filter(Boolean));
@@ -1554,6 +1571,7 @@
             return false;
         }
 
+        // 即時更新存取授權預判徽章與快捷屬性標籤顯示狀態
         function updateLabInputEvaluation() {
             const scheme = document.getElementById('labSchemeSelect').value;
             const policy = (document.getElementById('labPolicyInput').value || '').trim();
@@ -1583,6 +1601,7 @@
             return satisfied;
         }
 
+        // 依據目前所選密碼方案動態渲染快捷屬性切換按鈕
         function renderQuickAttrPills() {
             const container = document.getElementById('quickAttrPills');
             if (!container) return;
@@ -1609,6 +1628,7 @@
             }).join('');
         }
 
+        // 依據方案與執行階段產生對應的論文程式碼路徑與數學等式推導圖
         function getStepEquations(scheme, step, policy, attrs, satisfied, curveName, spec) {
             const isFabeo = scheme.startsWith('FABEO');
             const N = attrs.length;
@@ -1829,6 +1849,7 @@
             }
         }
 
+        // 切換評測密碼方案時自動更新預設輸入範本並重設實驗室狀態
         function onLabSchemeChange() {
             const scheme = document.getElementById('labSchemeSelect').value;
             labState.scheme = scheme;
@@ -1857,6 +1878,7 @@
             appendLabLog(`已切換評測方案為: ${scheme}，實驗室已重新初始化。`, 'SCHEME');
         }
 
+        // 載入授權／拒絕／屬性複用預設情境範本
         function setLabPreset(type) {
             const scheme = document.getElementById('labSchemeSelect').value;
             if (scheme.includes('DFA')) {
@@ -1883,6 +1905,7 @@
             appendLabLog(`已載入預設情境範本: [${type.toUpperCase()}]`, 'CONFIG');
         }
 
+        // 重設四階段實驗室執行狀態與介面指標為初始未測試狀態
         function resetLab() {
             labState.setupDone = false;
             labState.keygenDone = false;
@@ -1928,6 +1951,7 @@
             }
         }
 
+        // 執行指定階段（setup / keygen / encrypt / decrypt / all）並優先嘗試呼叫本地 Python 後端
         async function runLabStep(step) {
             const scheme = document.getElementById('labSchemeSelect').value;
             const curveName = document.getElementById('globalCurveSelect').value;
@@ -2113,6 +2137,7 @@
         // =========================================================================
         // POLICY COMPILER (CALCULATOR MODULE)
         // =========================================================================
+        // 載入策略編譯試算機的預設存取策略場景範本
         function loadPresetPolicy(type) {
             if (type === 'medical') {
                 document.getElementById('calcPolicyInput').value = "(MEDICINE:DOCTOR AND DEPT:CARDIOLOGY) OR (ROLE:DIRECTOR AND CLEARANCE:SECRET)";
@@ -2130,6 +2155,7 @@
             evaluatePolicyInteractive();
         }
 
+        // 編譯自訂存取策略、計算 MSP 維度與 tau 值並更新各方案開銷對比表
         function evaluatePolicyInteractive() {
             policyEvaluated = true;
             const policy = document.getElementById('calcPolicyInput').value.trim();
@@ -2229,7 +2255,7 @@
             }
         }
 
-        // Initialize on DOM load (ZERO DATA before test execution)
+        // 頁面 DOM 載入完成後初始化（嚴格遵守測試前零數據規範，不預載任何評測數值）
         window.addEventListener('DOMContentLoaded', () => {
             initCharts();
             updateCurveSettings();

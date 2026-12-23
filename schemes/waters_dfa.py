@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-Baseline: Waters 2012 DFA-based Functional Encryption (Waters, PKC 2012)
-Transferred to asymmetric Type-III bilinear group setting
-Official Reference: Doreen Riepel / FABEO / waters12dfa
+對照基準方案：Waters 2012 確定性有限自動機功能性加密 (Waters, PKC 2012)
+轉換至非對稱 Type-III 雙線性群設定
+參考來源：Doreen Riepel / FABEO / waters12dfa
 ================================================================================
 """
 
@@ -15,14 +15,15 @@ from .base_abe import BaseABE
 
 class WatersDFA(BaseABE):
     """
-    Waters 2012 DFA-based Functional Encryption (Asymmetric Type-III).
-    Decryption requires 2*|x| + 3 pairings.
+    Waters 2012 DFA-based 功能性加密（非對稱 Type-III 版本）。
+    每條轉移邊皆抽樣獨立隨機數 rx，解密需要 3*|x| + 4 次（依字串長度線性增長）配對。
     """
 
     def __init__(self, group: PairingGroup):
         super().__init__(group)
 
     def setup(self, alphabet: Set[str]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """系統初始化：生成全域起始/結束參數與字母表每個符號的公私鑰參數。"""
         g = self.group.g1
         h = self.group.g2
         e_gh = self.group.pair(g, h)
@@ -59,12 +60,13 @@ class WatersDFA(BaseABE):
         return mpk, msk
 
     def keygen(self, msk: Dict[str, Any], dfa: DFA) -> Dict[str, Any]:
+        """DFA 私鑰核發：為每個狀態配置隨機遮罩 d_u，並為每條轉移邊配置獨立隨機數 rx。"""
         h = msk["h"]
         w = msk["w"]
         z = msk["z"]
         alpha = msk["alpha"]
 
-        # Associate d_u with each state u in 1..num_states
+        # 為每個狀態 u in 1..num_states 配置秘密狀態遮罩值 d_u
         d = {u: self.group.random() for u in range(1, dfa.num_states + 1)}
         r_start = self.group.random()
 
@@ -72,7 +74,7 @@ class WatersDFA(BaseABE):
         K["start1"] = h ** (d[1] + w["start"] * r_start)
         K["start2"] = h ** r_start
 
-        # For each transition t = (u, sigma) -> v
+        # 針對每條狀態轉移邊 t = (u, sigma) -> v 生成 3 個 G2 元素
         for (u, sigma), v in dfa.transitions.items():
             rx = self.group.random()
             key_t = (u, str(sigma))
@@ -82,7 +84,7 @@ class WatersDFA(BaseABE):
                 3: h ** (d[v] + w[str(sigma)] * rx),
             }
 
-        # For each accept state
+        # 針對每個接受狀態生成終止密鑰元件
         K_end = {}
         for x in dfa.accept_states:
             rx = self.group.random()
@@ -99,6 +101,7 @@ class WatersDFA(BaseABE):
         }
 
     def encrypt(self, mpk: Dict[str, Any], x: List[str]) -> Tuple[Dict[str, Any], GTElement]:
+        """字串加密：針對輸入序列 x[0..l-1] 產生鏈結密文與封裝金鑰 d。"""
         l = len(x)
         if l == 0:
             raise ValueError("Input string x cannot be empty")
@@ -129,6 +132,7 @@ class WatersDFA(BaseABE):
         return ct, d
 
     def decrypt(self, mpk: Dict[str, Any], ct: Dict[str, Any], sk: Dict[str, Any]) -> GTElement:
+        """解密還原：沿著 DFA 接受路徑逐字元執行雙線性配對並抵銷狀態遮罩值。"""
         dfa: DFA = sk["dfa"]
         x: List[str] = ct["x"]
         l = len(x)
@@ -141,7 +145,7 @@ class WatersDFA(BaseABE):
         C = ct["C"]
         K = sk["K"]
 
-        # B[0] = e(C[0][1], K['start1']) / e(C[0][2], K['start2'])
+        # 起始配對：B[0] = e(C[0][1], K['start1']) / e(C[0][2], K['start2'])
         B = self.group.pair(C[0][1], K["start1"]) / self.group.pair(C[0][2], K["start2"])
 
         for i in range(1, l + 1):

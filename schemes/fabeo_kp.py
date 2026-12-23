@@ -2,8 +2,8 @@
 """
 ================================================================================
 FABEO: Fast Attribute-Based Encryption with Optimal Security
-Key-Policy Attribute-Based Encryption (KP-ABE)
-Reference: Figure 1 (right) & Section 6.2
+金鑰策略屬性基加密 (Key-Policy Attribute-Based Encryption, KP-ABE)
+論文參考：Figure 1 (右圖) 與 Section 6.2
 ================================================================================
 """
 
@@ -15,8 +15,8 @@ from .base_abe import BaseABE
 
 class FabeoKP(BaseABE):
     """
-    FABEO KP-ABE Scheme for Monotone Span Programs.
-    Supports unbounded attribute universe and attribute multi-use.
+    FABEO KP-ABE 方案（支援單調跨度程式 MSP）。
+    特點：密文極致緊湊、支援無界屬性宇集與屬性多重複用，解密配對次數僅需 tau + 1 次。
     """
 
     def __init__(self, group: PairingGroup):
@@ -24,10 +24,10 @@ class FabeoKP(BaseABE):
 
     def setup(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
-        Setup(1^lambda):
-          alpha <-$ Z_p
-          mpk := (G, H, e(g1, g2)^alpha)
-          msk := alpha
+        Setup(1^lambda) 系統初始化：
+          隨機抽樣 alpha <-$ Z_p
+          主公鑰 mpk := (G, H, e(g1, g2)^alpha)
+          主私鑰 msk := alpha
         """
         alpha = self.group.random()
         eg1g2_alpha = self.group.pair(self.group.g1, self.group.g2) ** alpha
@@ -44,11 +44,11 @@ class FabeoKP(BaseABE):
 
     def keygen(self, msk: Dict[str, Any], policy_or_msp: Any) -> Dict[str, Any]:
         """
-        KeyGen(msk, (M, pi)):
-          r' <-$ Z_p^tau, v <-$ Z_p^(n2-1)
-          sk1,j := g2^(r'[j]) for j in [tau]
-          sk2,i := g1^(M_i (alpha || v)^T) * H(pi(i))^(r'[rho(i)]) for each row i in [n1]
-          Output sk := ((sk1,j)_{j in [tau]}, (sk2,i)_{i in [n1]})
+        KeyGen(msk, (M, pi)) 策略私鑰核發：
+          隨機抽樣 r' <-$ Z_p^tau, v <-$ Z_p^(n2-1)
+          sk1,j := g2^(r'[j]) （j = 1..tau）
+          sk2,i := g1^(M_i (alpha || v)^T) * H(pi(i))^(r'[rho(i)]) （i = 1..n1）
+          輸出私鑰 sk := ((sk1,j)_{j in [tau]}, (sk2,i)_{i in [n1]})
         """
         if isinstance(policy_or_msp, str):
             msp = MSP.from_policy_string(self.group, policy_or_msp)
@@ -61,16 +61,16 @@ class FabeoKP(BaseABE):
         n1, n2 = msp.n1, msp.n2
         tau = msp.tau
 
-        # r' in Z_p^tau
+        # 針對屬性複用層數抽樣隨機數向量 r' 屬於 Z_p^tau
         r_prime = [self.group.random() for _ in range(tau)]
-        # v in Z_p^(n2-1)
+        # 秘密分享隨機向量 v 屬於 Z_p^(n2-1)
         v = [self.group.random() for _ in range(n2 - 1)]
         v_full = [alpha] + v
 
-        # sk1,j = g2^(r'[j]) for j in [0..tau-1]
+        # 生成 sk1,j = g2^(r'[j])
         sk1 = [self.group.g2 ** r_prime[j] for j in range(tau)]
 
-        # sk2,i for each row i in [0..n1-1]
+        # 針對 MSP 矩陣每一列生成 sk2,i
         sk2 = []
         p = self.group.order
         for i in range(n1):
@@ -97,11 +97,11 @@ class FabeoKP(BaseABE):
 
     def encrypt(self, mpk: Dict[str, Any], attributes: Set[str]) -> Tuple[Dict[str, Any], GTElement]:
         """
-        Enc(mpk, S subset of U):
-          s <-$ Z_p
-          ct1,u := H(u)^s for each u in S
+        Enc(mpk, S) 屬性集合加密：
+          隨機抽樣 s <-$ Z_p
+          ct1,u := H(u)^s （針對每個屬性 u 屬於 S）
           ct2 := g2^s
-          Output ct := ((ct1,u)_{u in S}, ct2) and d := e(g1, g2)^(alpha * s)
+          輸出密文 ct := ((ct1,u)_{u in S}, ct2) 與封裝金鑰 d := e(g1, g2)^(alpha * s)
         """
         s = self.group.random()
 
@@ -123,27 +123,28 @@ class FabeoKP(BaseABE):
 
     def decrypt(self, mpk: Dict[str, Any], ct: Dict[str, Any], sk: Dict[str, Any]) -> GTElement:
         """
-        Dec(mpk, S, (M, pi), ct, sk):
-          If S satisfies (M, pi), find gamma_i such that sum_{i in I} gamma_i M_i = (1, 0, ..., 0).
-          Reconstruct d = e( prod_{i in I} (sk2,i)^gamma_i, ct2 )
-                         / prod_{j in [tau]} e( prod_{i in I, rho(i)=j} (ct1,pi(i))^gamma_i, sk1,j )
+        Dec(mpk, S, (M, pi), ct, sk) 解密還原：
+          若密文屬性集合 S 滿足私鑰策略 (M, pi)，求取重構係數 gamma_i。
+          重構會話金鑰（僅需 tau + 1 次配對）：
+            d = e( prod_{i in I} (sk2,i)^gamma_i, ct2 )
+                / prod_{j in [tau]} e( prod_{i in I, rho(i)=j} (ct1,pi(i))^gamma_i, sk1,j )
         """
         msp: MSP = sk["msp"]
         ct_attributes = set(ct["attributes"])
 
-        # Check satisfaction
+        # 檢查密文屬性是否滿足私鑰策略並求解重構係數
         coeff_map = msp.solve_reconstruction_coefficients(ct_attributes)
         if coeff_map is None:
             raise ValueError("Ciphertext attributes do not satisfy key access policy!")
 
-        # Term 1: e( prod_{i in I} (sk2[i])^gamma_i, ct2 )
+        # 第一項配對：先在 G1 聚合 sk2[i]^gamma_i，再與 ct2 執行單次配對
         acc_sk2 = self.group.g1 ** 0
         for i, gamma_i in coeff_map.items():
             acc_sk2 = acc_sk2 * (sk["sk2"][i] ** gamma_i)
 
         term1 = self.group.pair(acc_sk2, ct["ct2"])
 
-        # Term 2: prod_{j=1}^tau e( prod_{i in I, rho(i)=j} (ct1[pi(i)])^gamma_i, sk1[j-1] )
+        # 第二項配對：依複用層數 j=1..tau 分組聚合 ct1[pi(i)]^gamma_i，每層執行 1 次配對
         term2 = self.group.gt ** 0
         tau = sk["tau"]
         for j in range(1, tau + 1):
@@ -160,5 +161,6 @@ class FabeoKP(BaseABE):
             e_j = self.group.pair(acc_ct1, sk["sk1"][j - 1])
             term2 = term2 * e_j
 
+        # 抵銷雜湊盲化項還原會話金鑰 d
         d = term1 / term2
         return d

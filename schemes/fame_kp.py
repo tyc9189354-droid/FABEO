@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-Baseline: FAME KP-ABE Scheme (Agrawal & Chase, ACM CCS 2017)
-Official Paper Reference Implementation (AC17 KP-ABE, k=2)
+對照基準方案：FAME KP-ABE 方案 (Agrawal & Chase, ACM CCS 2017)
+官方論文參考實作 (AC17 KP-ABE, k=2 DLIN 假設)
 ================================================================================
 """
 
@@ -14,8 +14,8 @@ from .base_abe import BaseABE
 
 class FameKP(BaseABE):
     """
-    AC17 / FAME KP-ABE Scheme for Monotone Span Programs under the k-linear (DLIN, k=2) assumption.
-    Decryption requires constant 2*(k+1) = 6 pairings.
+    AC17 / FAME KP-ABE 方案（基於 k-linear / DLIN 假設，預設 k=2）。
+    解密需要常數 2*(k+1) = 6 次雙線性配對運算。
     """
 
     def __init__(self, group: PairingGroup, assump_size: int = 2):
@@ -23,6 +23,7 @@ class FameKP(BaseABE):
         self.assump_size = assump_size
 
     def setup(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """系統初始化：產生主公鑰與主私鑰。"""
         k = self.assump_size
         A = [self.group.random() for _ in range(k)]
         B = [self.group.random() for _ in range(k)]
@@ -54,6 +55,7 @@ class FameKP(BaseABE):
         return mpk, msk
 
     def encrypt(self, mpk: Dict[str, Any], attributes: Set[str]) -> Tuple[Dict[str, Any], GTElement]:
+        """屬性集合加密：為每個屬性生成長度為 k+1 的 G1 密文元件及全域 C_0。"""
         k = self.assump_size
         p = self.group.order
         s = [self.group.random() for _ in range(k)]
@@ -86,6 +88,7 @@ class FameKP(BaseABE):
         return ct, d
 
     def keygen(self, msk: Dict[str, Any], policy_or_msp: Any) -> Dict[str, Any]:
+        """策略私鑰核發：將 MSP 矩陣列編碼入私鑰向量 K[row_idx] 之中。"""
         if isinstance(policy_or_msp, str):
             msp = MSP.from_policy_string(self.group, policy_or_msp)
         elif isinstance(policy_or_msp, MSP):
@@ -101,7 +104,7 @@ class FameKP(BaseABE):
         Br = [(int(msk["B"][i]) * int(r[i])) % p for i in range(k)] + [r_sum]
         K_0 = [msk["h"] ** br for br in Br]
 
-        # precompute hash table
+        # 預先計算 MSP 矩陣各行雜湊表
         hash_table = []
         for j in range(msp.n2):
             x_l = []
@@ -112,7 +115,7 @@ class FameKP(BaseABE):
                 x_l.append(y_t)
             hash_table.append(x_l)
 
-        # pick sigmaCol
+        # 隨機抽樣用於盲化 MSP 非首行秘密分享的欄位盲化因子 sigma_col
         sigma_col = [0] + [self.group.random() for _ in range(msp.n2 - 1)]
 
         K = {}
@@ -156,6 +159,7 @@ class FameKP(BaseABE):
         }
 
     def decrypt(self, mpk: Dict[str, Any], ct: Dict[str, Any], sk: Dict[str, Any]) -> GTElement:
+        """解密還原：執行常數 6 次雙線性配對並還原會話金鑰 d。"""
         msp: MSP = sk["msp"]
         ct_attrs = set(ct["attributes"])
         coeff_map = msp.solve_reconstruction_coefficients(ct_attrs)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Unit tests for Baseline Schemes:
+對照基準方案單元測試 (Unit tests for Baseline Schemes):
 - BSW CP-ABE (Bethencourt et al. 2007)
-- ABGW CP-ABE & KP-ABE (Ambrona et al. 2017)
-- FAME / AC17 CP-ABE & KP-ABE (Agrawal & Chase 2017)
+- ABGW CP-ABE 與 KP-ABE (Ambrona et al. 2017)
+- FAME / AC17 CP-ABE 與 KP-ABE (Agrawal & Chase 2017)
 - Waters 2012 DFA (Waters 2012)
 """
 
@@ -19,10 +19,13 @@ from FABEO.schemes.waters_dfa import WatersDFA
 
 
 class TestBaselines(unittest.TestCase):
+    """驗證所有論文比較基準方案的加解密正確性與權限拒絕行為。"""
+
     def setUp(self):
         self.group = PairingGroup()
 
     def test_bsw_cp(self):
+        """測試 BSW CP-ABE (Type-III 變體)。"""
         scheme = BswCP(self.group)
         mpk, msk = scheme.setup()
         ct, d_enc = scheme.encrypt(mpk, "(A AND B) OR C")
@@ -38,6 +41,7 @@ class TestBaselines(unittest.TestCase):
             scheme.decrypt(mpk, ct, sk_no)
 
     def test_abgw_cp(self):
+        """測試 ABGW CP-ABE。"""
         scheme = AbgwCP(self.group)
         mpk, msk = scheme.setup()
         ct, d_enc = scheme.encrypt(mpk, "A AND B")
@@ -50,6 +54,7 @@ class TestBaselines(unittest.TestCase):
             scheme.decrypt(mpk, ct, sk_a)
 
     def test_abgw_kp(self):
+        """測試 ABGW KP-ABE。"""
         scheme = AbgwKP(self.group)
         mpk, msk = scheme.setup()
         sk = scheme.keygen(msk, "A AND B")
@@ -62,6 +67,7 @@ class TestBaselines(unittest.TestCase):
             scheme.decrypt(mpk, ct_a, sk)
 
     def test_fame_cp(self):
+        """測試 FAME (AC17) CP-ABE。"""
         scheme = FameCP(self.group)
         mpk, msk = scheme.setup()
         ct, d_enc = scheme.encrypt(mpk, "A AND B")
@@ -74,6 +80,7 @@ class TestBaselines(unittest.TestCase):
             scheme.decrypt(mpk, ct, sk_a)
 
     def test_fame_kp(self):
+        """測試 FAME (AC17) KP-ABE。"""
         scheme = FameKP(self.group)
         mpk, msk = scheme.setup()
         sk = scheme.keygen(msk, "A AND B")
@@ -86,6 +93,7 @@ class TestBaselines(unittest.TestCase):
             scheme.decrypt(mpk, ct_a, sk)
 
     def test_waters_dfa(self):
+        """測試 Waters 2012 DFA 功能性加密 (Type-III 變體)。"""
         scheme = WatersDFA(self.group)
         alphabet = {"a", "b"}
         dfa = DFA.from_pattern_substring("ab", alphabet)

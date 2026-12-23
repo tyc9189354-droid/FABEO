@@ -2,16 +2,16 @@
 """
 ================================================================================
 FABEO: Fast Attribute-Based Encryption with Optimal Security
-Deterministic Finite Automata (DFA) Engine
+確定性有限自動機 (Deterministic Finite Automata, DFA) 引擎
 ================================================================================
 
-This module implements:
-  1. DFA representation (Q, Sigma, delta, F):
-       - State space: [Q] = {1, 2, ..., Q}
-       - Start state: 1
-       - Accept states: F subset of [Q]
-       - Transition function: delta(u, sigma) -> v in [Q]
-  2. DFA simulation, execution tracer, and regular expression / pattern builder.
+本模組實作：
+  1. DFA 數學模型 (Q, Sigma, delta, F)：
+       - 狀態空間：[Q] = {1, 2, ..., Q}
+       - 起始狀態：1
+       - 接受狀態集合：F (屬於 [Q] 的子集)
+       - 狀態轉移函數：delta(u, sigma) -> v (屬於 [Q])
+  2. DFA 字串接受判定、執行路徑追蹤器，以及子字串/精確字串正規樣式建構器。
 """
 
 from typing import List, Dict, Set, Tuple, Optional, Any
@@ -19,8 +19,8 @@ from typing import List, Dict, Set, Tuple, Optional, Any
 
 class DFA:
     """
-    Deterministic Finite Automaton (Q, Sigma, delta, F).
-    State space is indexed 1..Q. Start state is 1.
+    確定性有限自動機 (Q, Sigma, delta, F)。
+    狀態空間編號為 1..Q，固定由狀態 1 作為起始狀態。
     """
     def __init__(
         self,
@@ -29,12 +29,12 @@ class DFA:
         transitions: Dict[Tuple[int, str], int],
         accept_states: Set[int],
     ):
-        self.num_states = num_states
-        self.alphabet = set(alphabet)
-        self.transitions = transitions  # (state, symbol) -> next_state
-        self.accept_states = set(accept_states)
+        self.num_states = num_states            # 總狀態數 Q
+        self.alphabet = set(alphabet)           # 字母表 Sigma
+        self.transitions = transitions          # 轉移表：(目前狀態, 輸入符號) -> 下一狀態
+        self.accept_states = set(accept_states) # 接受狀態集合 F
 
-        # Validate
+        # 驗證轉移函數與接受狀態的編號範圍及符號合法性
         for (u, s), v in transitions.items():
             if u < 1 or u > num_states:
                 raise ValueError(f"Source state {u} out of range [1, {num_states}]")
@@ -48,11 +48,12 @@ class DFA:
                 raise ValueError(f"Accept state {f} out of range [1, {num_states}]")
 
     def delta(self, u: int, sigma: str) -> Optional[int]:
+        """查詢狀態 u 讀取字元 sigma 後的轉移目標狀態。"""
         return self.transitions.get((u, sigma))
 
     def accepts(self, x: List[str]) -> bool:
-        """Evaluate input string x = [x1, ..., xl]. Returns True iff accepted."""
-        curr = 1  # start state
+        """評估輸入字串 x = [x1, ..., xl] 是否被此自動機接受。"""
+        curr = 1  # 從起始狀態 1 開始
         for sym in x:
             nxt = self.delta(curr, sym)
             if nxt is None:
@@ -62,10 +63,10 @@ class DFA:
 
     def get_execution_path(self, x: List[str]) -> Optional[Tuple[List[int], int]]:
         """
-        Returns (state_sequence [u_1, ..., u_l], final_state)
-        where u_1 = 1, u_{i+1} = delta(u_i, x_i) for i in [l-1],
-        and final_state = delta(u_l, x_l) in F.
-        Returns None if not accepted.
+        追蹤輸入字串的完整狀態轉移軌跡：
+        回傳 (狀態序列 [u_1, ..., u_l], 最終狀態 final_state)，
+        其中 u_1 = 1，u_{i+1} = delta(u_i, x_i)，且 final_state = delta(u_l, x_l) 屬於 F。
+        若字串不被接受或轉移中斷，則回傳 None。
         """
         l = len(x)
         if l == 0:
@@ -89,8 +90,8 @@ class DFA:
     @classmethod
     def from_pattern_substring(cls, pattern: str, alphabet: Optional[Set[str]] = None) -> "DFA":
         """
-        Construct a DFA that accepts strings containing `pattern` as a substring.
-        Uses KMP failure function.
+        建構「包含特定子字串 pattern」的 DFA 自動機。
+        採用類似 KMP 演算法的前綴最長後綴匹配邏輯建立轉移表。
         """
         m = len(pattern)
         if m == 0:
@@ -103,13 +104,13 @@ class DFA:
         accept_states = {num_states}
         transitions = {}
 
-        # Build KMP transition table
-        # states 1 .. m+1, where 1 is empty prefix, m+1 is matched
+        # 建立 KMP 狀態轉移表：
+        # 狀態 1..m+1 分別代表已匹配 0..m 個字元（狀態 1 為空前綴，狀態 m+1 為完整匹配）
         for u in range(1, m + 1):
             curr_pref = pattern[: u - 1]
             for sym in alphabet:
                 cand = curr_pref + sym
-                # find longest prefix of pattern that is suffix of cand
+                # 尋找同時屬於 cand 後綴與 pattern 前綴的最長長度 k
                 nxt_len = 0
                 for k in range(min(len(cand), m), 0, -1):
                     if cand.endswith(pattern[:k]):
@@ -117,7 +118,7 @@ class DFA:
                         break
                 transitions[(u, sym)] = nxt_len + 1
 
-        # Final state is absorbing
+        # 到達接受狀態後成為吸收態（無論後續讀入任何字元皆維持在接受狀態）
         for sym in alphabet:
             transitions[(num_states, sym)] = num_states
 
@@ -126,7 +127,7 @@ class DFA:
     @classmethod
     def from_exact_word(cls, word: str, alphabet: Optional[Set[str]] = None) -> "DFA":
         """
-        Construct a DFA that accepts exactly the string `word`.
+        建構「僅精確匹配單一字串 word」的 DFA 自動機。
         """
         m = len(word)
         if m == 0:
@@ -139,6 +140,7 @@ class DFA:
         accept_states = {num_states}
         transitions = {}
 
+        # 僅沿著 word 的字元序列建立線性轉移路徑
         for idx, ch in enumerate(word):
             transitions[(idx + 1, ch)] = idx + 2
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-Baseline: ABGW CP-ABE Scheme (Ambrona et al., ACM CCS 2017)
-Specified in Appendix C of the FABEO paper
+對照基準方案：ABGW CP-ABE 方案 (Ambrona, Barthe, Gay, Wee, ACM CCS 2017)
+規格對應 FABEO 論文 Appendix C
 ================================================================================
 """
 
@@ -14,8 +14,8 @@ from .base_abe import BaseABE
 
 class AbgwCP(BaseABE):
     """
-    ABGW CP-ABE Scheme.
-    Uses rational function exponents and requires I + 2 pairings for decryption.
+    ABGW CP-ABE 方案。
+    採用有理函數指數結構，解密時需要執行 |I| + 2 次雙線性配對運算。
     """
 
     def __init__(self, group: PairingGroup):
@@ -23,13 +23,13 @@ class AbgwCP(BaseABE):
 
     def setup(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
-        Setup(1^lambda):
-          alpha <-$ Z_p, b <-$ Z_p^4
-          mpk := (G, (g1^(b[j]))_{j in [1..4]}, e(g1, g2)^alpha)
+        Setup(1^lambda) 系統初始化：
+          隨機抽樣 alpha <-$ Z_p, b <-$ Z_p^4
+          mpk := (G, (g1^(b[j]))_{j=1..4}, e(g1, g2)^alpha)
           msk := (alpha, b)
         """
         alpha = self.group.random()
-        b = [self.group.random() for _ in range(4)]  # b[0]..b[3] corresponding to b[1]..b[4]
+        b = [self.group.random() for _ in range(4)]  # b[0]..b[3] 對應論文的 b[1]..b[4]
 
         g1_b = [self.group.g1 ** b[j] for j in range(4)]
         eg1g2_alpha = self.group.pair(self.group.g1, self.group.g2) ** alpha
@@ -48,11 +48,11 @@ class AbgwCP(BaseABE):
 
     def keygen(self, msk: Dict[str, Any], attributes: Set[str]) -> Dict[str, Any]:
         """
-        KeyGen(msk, S):
-          r <-$ Z_p
+        KeyGen(msk, S) 私鑰核發：
+          隨機抽樣 r <-$ Z_p
           sk1 := g2^(alpha - b[4]*r)
           sk2 := g2^r
-          sk3,u := g2^( (r * b[3]) / (b[1] + u * b[2]) )
+          sk3,u := g2^( (r * b[3]) / (b[1] + u * b[2]) ) （有理函數分母反元素）
         """
         alpha = msk["alpha"]
         b = msk["b"]
@@ -65,6 +65,7 @@ class AbgwCP(BaseABE):
         sk3 = {}
         for attr in attributes:
             u_clean = attr.strip().upper()
+            # 將屬性字串雜湊後轉為 Z_p 純量以帶入有理函數分母
             u_val = int.from_bytes(self.group.hash_to_g1(u_clean).to_bytes(32), "big") % p
             denom = (int(b[0]) + u_val * int(b[1])) % p
             if denom == 0:
@@ -83,8 +84,8 @@ class AbgwCP(BaseABE):
 
     def encrypt(self, mpk: Dict[str, Any], policy_or_msp: Any) -> Tuple[Dict[str, Any], GTElement]:
         """
-        Enc(mpk, (M, pi)):
-          s1, s' in Z_p^n1, v in Z_p^(n2-1). mu_i := M_i (s1 || v)^T
+        Enc(mpk, (M, pi)) 策略加密：
+          隨機抽樣 s1, v 屬於 Z_p^(n2-1), s' 屬於 Z_p^n1，計算秘密份額 mu_i := M_i (s1 || v)^T
           ct1,i := g1^mu_i
           ct2,i := g1^(-b[3]*s'[i]) * g1^(b[4]*mu_i)
           ct3,i := (g1^b[1] * (g1^b[2])^pi(i))^s'[i]
@@ -135,7 +136,7 @@ class AbgwCP(BaseABE):
 
     def decrypt(self, mpk: Dict[str, Any], ct: Dict[str, Any], sk: Dict[str, Any]) -> GTElement:
         """
-        Dec:
+        Dec 解密還原（需執行 |I| + 2 次配對）：
           e( prod ct1,i^gamma_i, sk1 ) * e( prod ct2,i^gamma_i, sk2 ) * prod e(ct3,i, sk3,pi(i))^gamma_i
         """
         msp: MSP = ct["msp"]
@@ -144,6 +145,7 @@ class AbgwCP(BaseABE):
         if coeff_map is None:
             raise ValueError("Attributes do not satisfy access policy!")
 
+        # 在 G1 群內先聚合 ct1 與 ct2，對應前兩次配對
         acc1 = self.group.g1 ** 0
         acc2 = self.group.g1 ** 0
         for i, gamma_i in coeff_map.items():
@@ -153,6 +155,7 @@ class AbgwCP(BaseABE):
         t1 = self.group.pair(acc1, sk["sk1"])
         t2 = self.group.pair(acc2, sk["sk2"])
 
+        # 第三部分需對每個滿足列 i 個別執行配對（共 |I| 次）
         t3 = self.group.gt ** 0
         for i, gamma_i in coeff_map.items():
             attr = msp.pi[i]

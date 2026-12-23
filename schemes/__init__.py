@@ -1,5 +1,6 @@
 """
-FABEO and Baseline Schemes
+FABEO 核心密碼方案與對照基準方案匯出模組 (FABEO and Baseline Schemes)
+包含 FABEO (CP/KP/DFA) 與論文比較基準 (ABGW、BSW、FAME/AC17、Waters DFA)。
 """
 from .base_abe import BaseABE
 from .fabeo_cp import FabeoCP

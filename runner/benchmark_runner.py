@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-FABEO: Benchmark Runner
-Replicates experiments in Section 7 & 8 (Figure 3 & Tables 3-7)
-Supports FABEO CP/KP/DFA and baselines (ABGW, BSW, FAME/AC17, Waters DFA)
+FABEO: 基準測試執行器 (Benchmark Runner)
+重現論文第 7 節與第 8 節實驗（Figure 3 與 Tables 3-7）
+支援 FABEO (CP/KP/DFA) 與對照基準方案 (ABGW, BSW, FAME/AC17, Waters DFA)
 ================================================================================
 """
 
@@ -25,7 +25,7 @@ from ..schemes.waters_dfa import WatersDFA
 
 
 class BenchmarkRunner:
-    """Executes comparative benchmarks across attribute sizes and schemes."""
+    """跨屬性規模與多密碼方案的自動化效能與儲存開銷評測執行器。"""
 
     def __init__(self, curve_name: str = "BLS12-381"):
         self.group = PairingGroup(curve_name=curve_name)
@@ -36,10 +36,11 @@ class BenchmarkRunner:
         schemes: List[str] = ["FABEO_CP", "ABGW_CP", "BSW_CP", "FAME_CP"],
         trials: int = 5,
     ) -> List[SchemeMetrics]:
+        """執行 CP-ABE 方案在不同屬性數量 N 下的 Setup/KeyGen/Encrypt/Decrypt 實測評測。"""
         results = []
 
         for N in attribute_counts:
-            # Policy: Attr1 and Attr2 and ... and AttrN
+            # 建構最壞情況全交集策略：ATTR_1 AND ATTR_2 AND ... AND ATTR_N
             attrs = [f"ATTR_{i}" for i in range(1, N + 1)]
             policy_str = " AND ".join(attrs)
             attr_set = set(attrs)
@@ -56,7 +57,7 @@ class BenchmarkRunner:
                 else:
                     continue
 
-                # Measure Setup
+                # 量測 Setup 階段平均耗時
                 setup_times = []
                 for _ in range(trials):
                     with Timer() as t:
@@ -64,7 +65,7 @@ class BenchmarkRunner:
                     setup_times.append(t.elapsed_ms)
                 setup_ms = sum(setup_times) / trials
 
-                # Measure KeyGen
+                # 量測 KeyGen 階段平均耗時與群運算統計
                 self.group.profiler.reset()
                 keygen_times = []
                 for _ in range(trials):
@@ -74,7 +75,7 @@ class BenchmarkRunner:
                 keygen_ms = sum(keygen_times) / trials
                 ops_keygen = self.group.profiler.snapshot()
 
-                # Measure Encrypt
+                # 量測 Encrypt 階段平均耗時與群運算統計
                 self.group.profiler.reset()
                 enc_times = []
                 for _ in range(trials):
@@ -84,7 +85,7 @@ class BenchmarkRunner:
                 enc_ms = sum(enc_times) / trials
                 ops_enc = self.group.profiler.snapshot()
 
-                # Measure Decrypt
+                # 量測 Decrypt 階段平均耗時、正確性與群運算統計
                 self.group.profiler.reset()
                 dec_times = []
                 correct = True
@@ -97,7 +98,7 @@ class BenchmarkRunner:
                 dec_ms = sum(dec_times) / trials
                 ops_dec = self.group.profiler.snapshot()
 
-                # Calculate sizes
+                # 統計各方案私鑰與密文的 G1 / G2 / GT 群元素數量
                 if s_name == "FABEO_CP":
                     sk_g1 = 1 + len(sk["sk2"])
                     sk_g2 = 1
@@ -156,6 +157,7 @@ class BenchmarkRunner:
         schemes: List[str] = ["FABEO_KP", "ABGW_KP", "FAME_KP"],
         trials: int = 5,
     ) -> List[SchemeMetrics]:
+        """執行 KP-ABE 方案在不同屬性數量 N 下的基準評測。"""
         results = []
 
         for N in attribute_counts:
@@ -173,7 +175,7 @@ class BenchmarkRunner:
                 else:
                     continue
 
-                # Setup
+                # 量測 Setup
                 setup_times = []
                 for _ in range(trials):
                     with Timer() as t:
@@ -181,7 +183,7 @@ class BenchmarkRunner:
                     setup_times.append(t.elapsed_ms)
                 setup_ms = sum(setup_times) / trials
 
-                # KeyGen
+                # 量測 KeyGen
                 self.group.profiler.reset()
                 keygen_times = []
                 for _ in range(trials):
@@ -191,7 +193,7 @@ class BenchmarkRunner:
                 keygen_ms = sum(keygen_times) / trials
                 ops_keygen = self.group.profiler.snapshot()
 
-                # Encrypt
+                # 量測 Encrypt
                 self.group.profiler.reset()
                 enc_times = []
                 for _ in range(trials):
@@ -201,7 +203,7 @@ class BenchmarkRunner:
                 enc_ms = sum(enc_times) / trials
                 ops_enc = self.group.profiler.snapshot()
 
-                # Decrypt
+                # 量測 Decrypt
                 self.group.profiler.reset()
                 dec_times = []
                 correct = True
@@ -214,6 +216,7 @@ class BenchmarkRunner:
                 dec_ms = sum(dec_times) / trials
                 ops_dec = self.group.profiler.snapshot()
 
+                # 統計群元素數量
                 if s_name == "FABEO_KP":
                     sk_g1 = len(sk["sk2"])
                     sk_g2 = len(sk["sk1"])
@@ -265,12 +268,13 @@ class BenchmarkRunner:
         schemes: List[str] = ["FABEO_DFA", "WATERS_DFA"],
         trials: int = 5,
     ) -> List[Dict[str, Any]]:
+        """執行 DFA-ABE 方案在不同輸入字串長度 l 下的基準評測。"""
         results = []
         alphabet = {"0", "1"}
         dfa = DFA.from_pattern_substring("101", alphabet)
 
         for l in string_lengths:
-            # String ending in 101
+            # 產生以 '101' 結尾的測試二元字串
             x = ["0"] * (l - 3) + ["1", "0", "1"]
 
             for s_name in schemes:

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-FABEO: Web Evaluation Server & API
-Provides computational and storage cost evaluation endpoints and web dashboard.
+FABEO: 網頁評測伺服器與 REST API (Web Evaluation Server & API)
+提供運算效能、儲存開銷評估端點、分步密碼實作介面與靜態網頁儀表板服務。
 ================================================================================
 """
 
@@ -15,11 +15,12 @@ import urllib.parse
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from typing import Dict, Any, List, Set, Optional
 
-# Ensure parent directory is in sys.path
+# 確保專案根目錄已加入 sys.path
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
+# 若以獨立腳本啟動，手動註冊 FABEO 套件命名空間
 if "FABEO" not in sys.modules:
     import types
     pkg = types.ModuleType("FABEO")
@@ -35,6 +36,7 @@ from FABEO.core.metrics import SchemeMetrics
 from FABEO.tool import FabeoTool
 
 
+# 雙線性配對曲線規格對照表（含壓縮與非壓縮群元素位元組長度）
 CURVE_SPECS = {
     "BLS12-381": {
         "security_bits": 128,
@@ -61,6 +63,7 @@ CURVE_SPECS = {
 
 
 def load_benchmark_summary() -> List[Dict[str, Any]]:
+    """從 results/benchmark_summary.json 讀取預存的基準測試結果。"""
     json_path = os.path.join(SCRIPT_DIR, "results", "benchmark_summary.json")
     if os.path.exists(json_path):
         try:
@@ -73,12 +76,13 @@ def load_benchmark_summary() -> List[Dict[str, Any]]:
 
 def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_name: str = "BLS12-381", compressed: bool = True) -> Dict[str, Any]:
     """
-    Evaluates exact computational and storage metrics for a given policy and attribute set.
+    針對給定的存取策略字串與使用者屬性集合，精確計算 MSP 維度、重構求解耗時與各方案之配對/儲存開銷。
     """
     group = PairingGroup(curve_name=curve_name)
     curve_info = CURVE_SPECS.get(curve_name, CURVE_SPECS["BLS12-381"])
     sizes = curve_info["compressed"] if compressed else curve_info["uncompressed"]
 
+    # 計時編譯 MSP 並執行 Z_p 高斯消去求解
     start_t = time.perf_counter_ns()
     try:
         msp = MSP.from_policy_string(group, policy_str)
@@ -98,12 +102,10 @@ def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_na
     tau = msp.tau
 
     def calc_bytes(g1_count: int, g2_count: int, gt_count: int, zp_count: int = 0) -> int:
+        """依據當前曲線編碼規格計算總位元組大小。"""
         return (g1_count * sizes["g1"]) + (g2_count * sizes["g2"]) + (gt_count * sizes["gt"]) + (zp_count * sizes["zp"])
 
-    # 1. FABEO CP-ABE
-    # sk: (m + 1) G1 + 1 G2
-    # ct: n1 G1 + (tau + 1) G2 + 1 GT
-    # dec pairings: tau + 2 (constant 3 if tau=1)
+    # 1. FABEO CP-ABE 開銷模型：sk 為 (m+1)G1 + 1G2，ct 為 n1*G1 + (tau+1)G2 + 1GT，配對數 tau+2
     fabeo_sk_g1 = m + 1
     fabeo_sk_g2 = 1
     fabeo_ct_g1 = n1
@@ -111,10 +113,7 @@ def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_na
     fabeo_ct_gt = 1
     fabeo_pairings = tau + 2 if satisfied else 0
 
-    # 2. ABGW CP-ABE
-    # sk: 0 G1 + (m + 2) G2
-    # ct: 3*n1 G1 + 0 G2 + 1 GT
-    # dec pairings: |I| + 2
+    # 2. ABGW CP-ABE 開銷模型：sk 為 (m+2)G2，ct 為 3*n1*G1 + 1GT，配對數 |I|+2
     abgw_sk_g1 = 0
     abgw_sk_g2 = m + 2
     abgw_ct_g1 = 3 * n1
@@ -122,10 +121,7 @@ def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_na
     abgw_ct_gt = 1
     abgw_pairings = I_len + 2 if satisfied else 0
 
-    # 3. BSW CP-ABE
-    # sk: (m + 1) G1 + m G2
-    # ct: n1 G1 + (n1 + 1) G2 + 1 GT
-    # dec pairings: 2*|I| + 1
+    # 3. BSW CP-ABE 開銷模型：sk 為 (m+1)G1 + mG2，ct 為 n1*G1 + (n1+1)G2 + 1GT，配對數 2|I|+1
     bsw_sk_g1 = m + 1
     bsw_sk_g2 = m
     bsw_ct_g1 = n1
@@ -133,10 +129,7 @@ def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_na
     bsw_ct_gt = 1
     bsw_pairings = 2 * I_len + 1 if satisfied else 0
 
-    # 4. FAME CP-ABE
-    # sk: (3m + 3) G1 + 3 G2
-    # ct: 3*n1 G1 + 3 G2 + 1 GT
-    # dec pairings: 6 (fixed)
+    # 4. FAME CP-ABE 開銷模型：sk 為 (3m+3)G1 + 3G2，ct 為 3*n1*G1 + 3G2 + 1GT，配對數恆定 6
     fame_sk_g1 = 3 * m + 3
     fame_sk_g2 = 3
     fame_ct_g1 = 3 * n1
@@ -231,14 +224,15 @@ def evaluate_custom_policy(policy_str: str, user_attributes: List[str], curve_na
 
 
 class FabeoEvaluationHandler(SimpleHTTPRequestHandler):
-    """Custom HTTP handler serving the web evaluation dashboard and REST API."""
+    """自訂 HTTP 請求處理器：同時提供靜態網頁儀表板與 REST API 評測端點。"""
 
     def __init__(self, *args, **kwargs):
-        # Serve static files from web directory
+        # 指定 web/ 目錄作為靜態網站根目錄
         web_dir = os.path.join(SCRIPT_DIR, "web")
         super().__init__(*args, directory=web_dir, **kwargs)
 
     def do_GET(self):
+        """處理 GET 請求：提供基準數據、系統硬體資訊與靜態頁面。"""
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -283,6 +277,7 @@ class FabeoEvaluationHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        """處理 POST 請求：支援策略編譯評估、即時基準跑分與分步密碼學加解密演示。"""
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -295,6 +290,7 @@ class FabeoEvaluationHandler(SimpleHTTPRequestHandler):
             req_json = {}
 
         if path == "/api/evaluate-policy":
+            # 端點 1：編譯自訂策略並計算各方案開銷
             policy_str = req_json.get("policy", "(ATTR_1 AND ATTR_2) OR ATTR_3")
             user_attrs = req_json.get("attributes", ["ATTR_1", "ATTR_2"])
             curve_name = req_json.get("curve", "BLS12-381")
@@ -310,11 +306,11 @@ class FabeoEvaluationHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/run-benchmark":
+            # 端點 2：在本機 CPU 上執行真實 CP/KP/DFA 基準測試
             attribute_counts = req_json.get("attributes", [10, 20, 50])
             trials = req_json.get("trials", 1)
             curve_name = req_json.get("curve", "BLS12-381")
 
-            # Execute real benchmark
             runner = BenchmarkRunner(curve_name=curve_name)
             cp_results = runner.run_cp_benchmark(attribute_counts=attribute_counts, trials=trials)
             kp_results = runner.run_kp_benchmark(attribute_counts=attribute_counts, trials=trials)
@@ -334,6 +330,7 @@ class FabeoEvaluationHandler(SimpleHTTPRequestHandler):
             return
 
         elif path == "/api/crypto-demo":
+            # 端點 3：執行真實 Setup -> KeyGen -> Encrypt -> Decrypt 混合式加解密演示
             scheme = req_json.get("scheme", "FABEO_CP")
             policy_str = req_json.get("policy", "(MEDICINE:DOCTOR AND DEPT:CARDIOLOGY) OR ROLE:DIRECTOR")
             user_attrs = req_json.get("attributes", ["MEDICINE:DOCTOR", "DEPT:CARDIOLOGY"])

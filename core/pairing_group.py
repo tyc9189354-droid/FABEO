@@ -2,20 +2,20 @@
 """
 ================================================================================
 FABEO: Fast Attribute-Based Encryption with Optimal Security
-Pairing Group Engine (Type-III Asymmetric Bilinear Groups)
+雙線性配對群引擎 (Type-III 非對稱雙線性群)
 ================================================================================
 
-This module provides an exact Type-III asymmetric bilinear pairing group:
-  G1 x G2 -> GT
-where G1 != G2, with prime order p, generators g1 in G1, g2 in G2, and
-bilinear pairing e(P, Q) in GT.
+本模組提供精確的 Type-III 非對稱雙線性配對群代數運算：
+  e : G1 x G2 -> GT
+其中 G1 != G2，質數階為 p，生成元分別為 g1 (屬於 G1) 與 g2 (屬於 G2)，
+且雙線性配對結果 e(P, Q) 落於目標群 GT。
 
-Features:
-  1. Exact algebraic Type-III bilinear group arithmetic.
-  2. Cryptographic random oracle hash-to-G1 using SHA-256 / HKDF.
-  3. Built-in operation counter and hardware profiler (G1/G2/GT exp, mul, hash, pairing).
-  4. Pre-configured parameters for 256-bit security (BLS12-381 / BN254 / MNT224 orders).
-  5. JSON/Dict serialization and deserialization.
+主要功能：
+  1. 精確的 Type-III 雙線性群代數算術運算。
+  2. 基於 SHA-256 / 域分離前綴的密碼學隨機預言機 hash-to-G1 雜湊。
+  3. 內建群運算計數器與硬體效能分析器 (統計 G1/G2/GT 指數、乘法、雜湊與配對次數)。
+  4. 內建 256-bit 安全等級的標準曲線階數 (BLS12-381 / BN254 / MNT224)。
+  5. 支援 JSON/字典 格式之群元素序列化與反序列化。
 """
 
 import hashlib
@@ -24,21 +24,22 @@ import secrets
 import math
 from typing import Optional, Dict, Any, Union
 
-# Default prime order p (256-bit scalar fields)
-# BLS12-381 subgroup order r
+# 預設質數階 p (256-bit 純量域)
+# BLS12-381 子群階數 r (128-bit 安全強度)
 BLS12_381_R = 0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001
-# BN254 subgroup order r
+# BN254 子群階數 r (Ethereum EVM alt_bn128 標準)
 BN254_R = 21888242871839275222246405745257275088548364400416034343698204186575808495617
-# MNT224 subgroup order r (from Table 2 / paper)
+# MNT224 子群階數 r (論文 Table 2 基準測試用非對稱曲線)
 MNT224_R = 0x3fffffffffffffffffffffffffffffffd9c1c5fae44eb253b2cb20a9
 
 
 class GroupProfiler:
-    """Tracks group operations for theoretical and empirical complexity metrics."""
+    """追蹤各項群運算次數，用於理論複雜度與實測效能對比統計。"""
     def __init__(self):
         self.reset()
 
     def reset(self):
+        """將所有群運算計數器歸零。"""
         self.g1_mul = 0
         self.g1_exp = 0
         self.g1_hash = 0
@@ -50,6 +51,7 @@ class GroupProfiler:
         self.pairings = 0
 
     def snapshot(self) -> Dict[str, int]:
+        """擷取目前所有群運算次數的快照字典。"""
         return {
             "g1_mul": self.g1_mul,
             "g1_exp": self.g1_exp,
@@ -63,12 +65,13 @@ class GroupProfiler:
         }
 
     def diff(self, before: Dict[str, int]) -> Dict[str, int]:
+        """計算目前計數與先前快照之間的差值。"""
         now = self.snapshot()
         return {k: now[k] - before.get(k, 0) for k in now}
 
 
 class Element:
-    """Base class for group and field elements."""
+    """群元素與純量域元素的基底類別（內部以模 p 整數表示離散對數值）。"""
     def __init__(self, group: "PairingGroup", val: int):
         self.group = group
         self.val = val % group.order
@@ -77,12 +80,12 @@ class Element:
         return self.val
 
     def to_bytes(self, length: int = 32) -> bytes:
-        """Serialize element to raw bytes."""
+        """將元素序列化為大端序 (Big-Endian) 位元組串。"""
         return self.val.to_bytes(length, byteorder="big")
 
 
 class Zp(Element):
-    """Element of scalar field Z_p."""
+    """純量有限域 Z_p 的元素，支援加、減、乘、模反元素與除法運算。"""
     def __repr__(self):
         return f"Zp({hex(self.val)})"
 
@@ -113,6 +116,7 @@ class Zp(Element):
 
     def __truediv__(self, other):
         v = other.val if isinstance(other, Zp) else int(other)
+        # 利用費馬小定理/擴展歐幾里得計算模 p 反元素
         inv = pow(v % self.group.order, -1, self.group.order)
         return Zp(self.group, self.val * inv)
 
@@ -122,11 +126,12 @@ class Zp(Element):
         return self.val == (int(other) % self.group.order)
 
     def inverse(self):
+        """計算該純量於 Z_p* 下的乘法反元素。"""
         return Zp(self.group, pow(self.val, -1, self.group.order))
 
 
 class G1Element(Element):
-    """Element of group G1."""
+    """G1 加法/乘法群元素（乘法對應指數相加，次方對應純量乘法）。"""
     def __repr__(self):
         return f"G1({hex(self.val)[:10]}...)"
 
@@ -152,7 +157,7 @@ class G1Element(Element):
 
 
 class G2Element(Element):
-    """Element of group G2."""
+    """G2 群元素，與 G1 非對稱且無法直接與 G1 互相換算。"""
     def __repr__(self):
         return f"G2({hex(self.val)[:10]}...)"
 
@@ -178,7 +183,7 @@ class G2Element(Element):
 
 
 class GTElement(Element):
-    """Element of target group GT."""
+    """目標群 GT 元素（雙線性配對的輸出空間）。"""
     def __repr__(self):
         return f"GT({hex(self.val)[:10]}...)"
 
@@ -203,49 +208,50 @@ class GTElement(Element):
         return isinstance(other, GTElement) and (self.val == other.val)
 
     def to_bytes(self, length: int = 32) -> bytes:
-        """Serialize GT element to raw bytes (for key derivation)."""
+        """將 GT 元素序列化為位元組串（供 DEM 金鑰衍生使用）。"""
         return self.val.to_bytes(length, byteorder="big")
 
 
 class PairingGroup:
     """
-    Type-III Asymmetric Bilinear Pairing Group.
-    e : G1 x G2 -> GT
+    Type-III 非對稱雙線性配對群環境：e : G1 x G2 -> GT。
     """
     def __init__(self, curve_order: int = BLS12_381_R, curve_name: str = "BLS12-381"):
         self.order = curve_order
         self.name = curve_name
         self.profiler = GroupProfiler()
 
-        # Canonical generators (discrete log 1 relative to basis)
+        # 標準生成元（相對於基底的離散對數皆為 1）
         self.g1 = G1Element(self, 1)
         self.g2 = G2Element(self, 1)
         self.gt = GTElement(self, 1)
 
     def random(self) -> Zp:
-        """Sample a uniform random scalar from Z_p*."""
+        """從 Z_p* 均勻隨機抽樣一個非零純量。"""
         r = secrets.randbelow(self.order - 1) + 1
         return Zp(self, r)
 
     def zero_zp(self) -> Zp:
+        """回傳 Z_p 的加法單位元 0。"""
         return Zp(self, 0)
 
     def one_zp(self) -> Zp:
+        """回傳 Z_p 的乘法單位元 1。"""
         return Zp(self, 1)
 
     def pair(self, p: G1Element, q: G2Element) -> GTElement:
-        """Compute the bilinear pairing e(P, Q) in GT."""
+        """計算雙線性配對 e(P, Q) -> GT。"""
         if not isinstance(p, G1Element) or not isinstance(q, G2Element):
             raise TypeError("Pairing expects (G1Element, G2Element)")
         self.profiler.pairings += 1
-        # Bilinear mapping: e(g1^a, g2^b) = gT^(ab mod p)
+        # 雙線性映射性質：e(g1^a, g2^b) = gT^(a * b mod p)
         res_val = (p.val * q.val) % self.order
         return GTElement(self, res_val)
 
     def hash_to_g1(self, u: Union[str, int, bytes]) -> G1Element:
         """
-        Cryptographic Random Oracle mapping H: {0, 1}* -> G1.
-        Uses SHA-256 + HMAC domain separation.
+        密碼學隨機預言機映射 H: {0, 1}* -> G1。
+        使用 SHA-256 搭配固定域分離前綴將任意屬性或狀態標籤映射至 G1。
         """
         self.profiler.g1_hash += 1
         if isinstance(u, int):
@@ -255,7 +261,7 @@ class PairingGroup:
         else:
             data = u
 
-        # Hash-to-field using standard expansion
+        # 透過域分離雜湊展開並映射至 Z_p* 群指數空間
         h = hashlib.sha256(b"FABEO_HASH_TO_G1_DOMAIN_SEP:" + data).digest()
         val = int.from_bytes(h, "big") % self.order
         if val == 0:
@@ -263,7 +269,7 @@ class PairingGroup:
         return G1Element(self, val)
 
     def serialize_element(self, elem: Element) -> Dict[str, Any]:
-        """Serialize any group/field element to JSON-friendly dict."""
+        """將任意群或純量元素序列化為可轉成 JSON 的字典。"""
         t = "Zp"
         if isinstance(elem, G1Element):
             t = "G1"
@@ -274,7 +280,7 @@ class PairingGroup:
         return {"type": t, "val": hex(elem.val)}
 
     def deserialize_element(self, d: Dict[str, Any]) -> Element:
-        """Deserialize from dict."""
+        """從序列化字典還原對應的群或純量元素物件。"""
         t = d["type"]
         v = int(d["val"], 16)
         if t == "Zp":

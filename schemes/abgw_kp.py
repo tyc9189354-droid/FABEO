@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-Baseline: ABGW KP-ABE Scheme (Ambrona et al., ACM CCS 2017)
-Specified in Appendix C of the FABEO paper
+對照基準方案：ABGW KP-ABE 方案 (Ambrona, Barthe, Gay, Wee, ACM CCS 2017)
+規格對應 FABEO 論文 Appendix C
 ================================================================================
 """
 
@@ -14,8 +14,8 @@ from .base_abe import BaseABE
 
 class AbgwKP(BaseABE):
     """
-    ABGW KP-ABE Scheme.
-    Requires 2 * |I| pairings for decryption.
+    ABGW KP-ABE 方案。
+    解密時需要執行 2 * |I| 次雙線性配對運算（隨滿足屬性個數線性增長）。
     """
 
     def __init__(self, group: PairingGroup):
@@ -23,8 +23,8 @@ class AbgwKP(BaseABE):
 
     def setup(self) -> Tuple[Dict[str, Any], Dict[str, Any]]:
         """
-        Setup(1^lambda):
-          alpha <-$ Z_p, b <-$ Z_p^2
+        Setup(1^lambda) 系統初始化：
+          隨機抽樣 alpha <-$ Z_p, b <-$ Z_p^2
           mpk := (G, g1^b[1], g1^b[2], e(g1, g2)^alpha)
           msk := (alpha, b)
         """
@@ -48,8 +48,8 @@ class AbgwKP(BaseABE):
 
     def keygen(self, msk: Dict[str, Any], policy_or_msp: Any) -> Dict[str, Any]:
         """
-        KeyGen(msk, (M, pi)):
-          r <-$ Z_p^(n2-1). mu_i := M_i (alpha || r)^T
+        KeyGen(msk, (M, pi)) 策略私鑰核發：
+          隨機抽樣 r <-$ Z_p^(n2-1)，計算 mu_i := M_i (alpha || r)^T
           sk1,i := g2^mu_i
           sk2,i := g2^( mu_i / (b[1] + pi(i)*b[2]) )
         """
@@ -94,11 +94,11 @@ class AbgwKP(BaseABE):
 
     def encrypt(self, mpk: Dict[str, Any], attributes: Set[str]) -> Tuple[Dict[str, Any], GTElement]:
         """
-        Enc(mpk, S):
-          (s1 || s') <-$ Z_p x Z_p^|S|
+        Enc(mpk, S) 屬性集合加密：
+          隨機抽樣 (s1 || s') <-$ Z_p x Z_p^|S|
           ct1,u := g1^(s1 - s'[u])
           ct2,u := (g1^b[1] * (g1^b[2])^u)^s'[u]
-          d := e(g1, g2)^(alpha * s1)
+          封裝會話金鑰 d := e(g1, g2)^(alpha * s1)
         """
         s1 = self.group.random()
         g1_b = mpk["g1_b"]
@@ -127,7 +127,7 @@ class AbgwKP(BaseABE):
 
     def decrypt(self, mpk: Dict[str, Any], ct: Dict[str, Any], sk: Dict[str, Any]) -> GTElement:
         """
-        Dec:
+        Dec 解密還原（共執行 2 * |I| 次配對）：
           prod_{i in I} e(ct1,pi(i), sk1,i)^gamma_i * prod_{i in I} e(ct2,pi(i), sk2,i)^gamma_i
         """
         msp: MSP = sk["msp"]
